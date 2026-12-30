@@ -5,7 +5,18 @@ from datetime import datetime, timezone
 
 from pymongo import MongoClient, ReplaceOne
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import avg, col, count, expr, from_json, window
+from pyspark.sql.functions import (
+    avg,
+    coalesce,
+    col,
+    count,
+    expr,
+    from_json,
+    lit,
+    round as round_,
+    when,
+    window,
+)
 from pyspark.sql.streaming import StreamingQueryListener
 
 ALERT_THRESHOLD_C = 30
@@ -25,24 +36,36 @@ def create_session():
 
 def compute_averages(messages):
     """Turn Kafka rows (value, timestamp) into one row per sensor and minute."""
+    valid = (
+        col("sensor_id").isNotNull()
+        & col("temperature_c").between(-20, 80)
+        # Late: the watermark alone is not enough. Replaying Kafka in one batch
+        # would count readings that were dropped live, so compare with the time
+        # Kafka stored, which never changes.
+        # Future: one such reading would push the watermark forward and make
+        # Spark drop every valid reading after it.
+        & col("event_time").between(
+            col("sent_at") - expr("INTERVAL 2 MINUTES"),
+            col("sent_at") + expr("INTERVAL 1 MINUTE"),
+        )
+    )
     readings = (
         messages.select(
             from_json(col("value").cast("string"), SCHEMA).alias("m"),
-            col("timestamp").alias("received_at"),
+            col("timestamp").alias("sent_at"),
         )
-        .select("m.*", "received_at")
-        .filter(col("sensor_id").isNotNull() & col("event_time").isNotNull())
-        .filter(col("temperature_c").between(-20, 80))
-        # One reading dated in the future would push the watermark forward
-        # and make Spark drop every valid reading after it.
-        .filter(col("event_time") <= col("received_at") + expr("INTERVAL 1 MINUTE"))
+        .select("m.*", "sent_at")
+        .withColumn("valid", coalesce(valid, lit(False)))
+        .observe("readings", count(when(~col("valid"), 1)).alias("ignored"))
+        .filter("valid")
         .withWatermark("event_time", "2 minutes")
         .dropDuplicates(["sensor_id", "event_time"])
     )
     return (
         readings.groupBy(window("event_time", "1 minute"), "sensor_id")
         .agg(
-            avg("temperature_c").alias("avg_temperature_c"),
+            # Rounded because the last digits depend on the order of the sum.
+            round_(avg("temperature_c"), 6).alias("avg_temperature_c"),
             count("*").alias("reading_count"),
         )
         .select(
@@ -78,13 +101,14 @@ def mongo_writer(collection):
 
 
 class ProgressLog(StreamingQueryListener):
-    """One JSON line per batch, used to measure latency and dropped readings."""
+    """One JSON line per batch, used to measure latency and ignored readings."""
 
     def onQueryStarted(self, event):
         pass
 
     def onQueryProgress(self, event):
         p = event.progress
+        observed = p.observedMetrics.get("readings")
         print(
             json.dumps(
                 {
@@ -92,7 +116,8 @@ class ProgressLog(StreamingQueryListener):
                     "started_at": p.timestamp,
                     "duration_ms": p.durationMs.get("triggerExecution"),
                     "input_rows": p.numInputRows,
-                    "dropped_late": sum(
+                    "ignored": observed.ignored if observed else 0,
+                    "dropped_by_watermark": sum(
                         s.numRowsDroppedByWatermark for s in p.stateOperators
                     ),
                     "event_time": dict(p.eventTime),

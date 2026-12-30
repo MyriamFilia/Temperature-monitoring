@@ -4,7 +4,7 @@ from datetime import datetime
 
 from averages import compute_averages, create_session, to_document
 
-RECEIVED_AT = datetime(2027, 1, 8, 10, 1, 30)
+SENT_AT = datetime(2027, 1, 8, 10, 1, 30)
 
 
 def reading(sensor_id, time, temperature_c):
@@ -30,6 +30,7 @@ VALUES = [
     reading("srv-01", "10:00:30", 200.0),
     reading("srv-01", "10:00:31", None),
     reading("srv-01", "11:00:00", 24.0),  # in the future
+    reading("srv-01", "09:51:30", 79.0),  # 10 minutes late
     reading(None, "10:00:32", 24.0),
     '{"sensor_id": "srv-01", "event_time": "yesterday", "temperature_c": 24.0}',
     "not json",
@@ -43,7 +44,7 @@ EXPECTED = {
 }
 
 messages = create_session().createDataFrame(
-    [(value, RECEIVED_AT) for value in VALUES], "value STRING, timestamp TIMESTAMP"
+    [(value, SENT_AT) for value in VALUES], "value STRING, timestamp TIMESTAMP"
 )
 documents = [to_document(row) for row in compute_averages(messages).collect()]
 actual = {

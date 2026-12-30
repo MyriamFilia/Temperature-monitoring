@@ -52,6 +52,32 @@ This checks the averages, the duplicates, the 30 °C threshold and the invalid r
 docker compose run --rm --no-deps spark /opt/spark/bin/spark-submit test_averages.py
 ```
 
+## Rebuild the averages from Kafka
+
+Kafka keeps the readings for 7 days, so Spark can compute the averages again. Stop sending readings first and wait 30 seconds.
+
+1. Set the current averages aside and delete the Spark checkpoint:
+
+```
+docker compose rm -sf spark
+docker compose exec mongo mongosh --quiet monitoring --eval "db.window_averages.renameCollection('window_averages_before', true)"
+docker volume rm temperature-monitoring_spark-checkpoints
+```
+
+2. Start Spark again. It reads the topic from the beginning:
+
+```
+docker compose up -d spark
+```
+
+3. After about 30 seconds, compare. The result must be two equal numbers and `true`:
+
+```
+docker compose exec mongo mongosh --quiet monitoring --eval "const read = name => db[name].find({}, {updated_at: 0}).sort({_id: 1}).toArray(); const before = read('window_averages_before'), after = read('window_averages'); print(before.length, after.length, JSON.stringify(before) === JSON.stringify(after))"
+```
+
+If Kafka has already deleted old readings, their averages will be missing from the new collection.
+
 ## Stop it
 
 Keep the data:
