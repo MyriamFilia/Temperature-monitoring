@@ -4,23 +4,23 @@ Real-time server room temperature monitoring with Kafka, Spark, MongoDB and Stre
 
 An alert is raised when the one-minute average of a sensor goes above 30 °C.
 
-> Work in progress: Kafka and MongoDB are ready. The sensor simulator, the Spark job and the dashboard are coming next.
+> Work in progress: Kafka, MongoDB and the Spark job are ready. The sensor simulator and the dashboard are coming next.
 
 ## Run it
 
 You need Docker Desktop, started. From this folder:
 
 ```
-docker compose up -d
+docker compose up -d --build
 ```
 
-The first start downloads the images (about 2 GB on disk). Then check the services:
+The first start downloads the images and builds the Spark one. It needs a network connection and several minutes. Then check the services:
 
 ```
 docker compose ps -a
 ```
 
-`kafka` and `mongo` must be `healthy`. `kafka-init` must be `Exited (0)`: it creates the topic, then stops.
+`kafka` and `mongo` must be `healthy`, and `spark` must be `Up`. `kafka-init` must be `Exited (0)`: it creates the topic, then stops.
 
 ## Look at the data
 
@@ -32,10 +32,24 @@ Follow the messages in Kafka (Ctrl+C to stop):
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic temperature-readings --from-beginning --formatter-property print.key=true
 ```
 
-Open MongoDB:
+Follow the Spark job, one line per batch:
 
 ```
-docker compose exec mongo mongosh monitoring
+docker compose logs -f spark
+```
+
+Show the latest averages in MongoDB:
+
+```
+docker compose exec mongo mongosh --quiet monitoring --eval "db.window_averages.find().sort({window_start: -1}).limit(5)"
+```
+
+## Test the calculation
+
+This checks the averages, the duplicates, the 30 °C threshold and the invalid readings on known values:
+
+```
+docker compose run --rm --no-deps spark /opt/spark/bin/spark-submit test_averages.py
 ```
 
 ## Stop it
