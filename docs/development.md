@@ -35,7 +35,7 @@ Kafka topic `temperature-readings`, message key = `sensor_id`:
 {"sensor_id": "srv-01", "event_time": "2027-01-08T10:00:05Z", "temperature_c": 24.3}
 ```
 
-`event_time` is the current time in UTC. Spark ignores a reading dated more than one minute in the future, so do not copy the date above in your tests.
+`event_time` is the current time in UTC. Spark compares it with the time stored by Kafka and ignores a reading more than 2 minutes late or more than one minute in the future, so do not copy the date above in your tests. The `ignored` number in the Spark logs counts these readings, and the invalid ones.
 
 MongoDB database `monitoring`, collection `window_averages`. The dates are real dates, not text, and `alert` is true only above 30 °C:
 
