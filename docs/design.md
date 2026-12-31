@@ -6,7 +6,13 @@ Filia DA SILVA GRIMAUD, Sandrine ANGAYE, Fatoumata SOW
 
 ## 1. Use case
 
-_To be completed: who uses the alert, for which decision, how success is measured._
+**Who uses it.** The IT team that looks after the server room.
+
+**Which decision.** When the one-minute average of a sensor goes above 30 °C, the team checks the air conditioning before the servers overheat. The dashboard shows which sensor is hot, since when, and whether the temperature is back to normal.
+
+**Which data.** Three simulated sensors, `srv-01` to `srv-03`, each send one reading per second. We use an average and not a single reading, so that one wrong value does not raise an alert.
+
+**Which data.** Three simulated sensors, `srv-01` to `srv-03`, each send one reading per second. We use an average and not a single reading, so that one wrong value has little effect on a complete minute. In the first seconds of a minute, the average is provisional and more sensitive to a wrong value.
 
 ## 2. Architecture
 
@@ -107,7 +113,20 @@ Three choices need an explanation:
 
 ## 6. Storage and serving
 
-_To be completed: why this database for this access pattern, how the dashboard reads it, refresh rate and why not a push._
+**Why MongoDB.** The dashboard always asks the same question: the averages of the last 15 minutes. One document holds one sensor and one minute, so nothing has to be joined or computed when reading. Spark replaces a document by its `_id`, so a corrected average never creates a second document.
+
+**How the dashboard reads it.** It runs two queries every 5 seconds, and it never writes:
+
+| Query | Use |
+| --- | --- |
+| Documents with `window_start` in the last 15 minutes, newest first | Current state, chart and list of alerts |
+| The document with the latest `updated_at` | Age of the data, with a warning after 30 seconds |
+
+The first query returns about 45 documents: 3 sensors for 15 minutes. We did not add an index on `window_start`, because the collection grows by only 4,320 small documents per day. A real system would need one.
+
+**The alert rule exists only in Spark.** The dashboard shows the `alert` field and does not compute it again, so the screen and the database cannot disagree.
+
+**Why not a push (SSE).** Spark writes every 10 seconds, so reading every 5 seconds adds at most 5 seconds to the alert. A push would be faster, but it needs an extra server and a web page to maintain. It would be useful with many users or an alert expected within one second.
 
 **Rebuilding the averages.** We set the collection aside, delete the checkpoint and start Spark again. It reads the topic from the beginning. In our test, the 32 averages were identical to the originals, twice in a row. This only works for the readings that Kafka still has, so the last 7 days. The commands are in the [README](../README.md#rebuild-the-averages-from-kafka).
 
@@ -165,4 +184,15 @@ _To be completed: start from the README, test scenarios, reconciliation, what we
 
 ## 9. Privacy
 
-_To be completed: which personal data, in which copies._
+The pipeline contains **no personal data**. A reading has a sensor name, a time and a temperature. A sensor name such as `srv-01` identifies a place in the server room, not a person.
+
+| Copy | Content | Kept for |
+| --- | --- | --- |
+| Kafka | Readings | 7 days |
+| Spark checkpoint | Recent readings and open windows | A few minutes, limited by the watermark |
+| MongoDB | Averages per sensor and minute | No automatic deletion |
+| Dashboard | Averages of the last 15 minutes | Not stored |
+
+There is no deletion request to pass on from one copy to the next. If we added personal data later, such as the name of the technician on duty, we would have to delete it in every copy.
+
+Only the dashboard port is open, and only on the local machine. Kafka and MongoDB can only be reached from inside Docker.
