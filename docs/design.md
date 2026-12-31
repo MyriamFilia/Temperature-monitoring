@@ -126,6 +126,8 @@ The first query returns about 45 documents: 3 sensors for 15 minutes. We did not
 
 **The alert rule exists only in Spark.** The dashboard shows the `alert` field and does not compute it again, so the screen and the database cannot disagree.
 
+**A silent sensor is not a normal sensor.** If one sensor stops sending, its last average stays in MongoDB and could look normal. After 30 seconds without an update, the dashboard shows `NO DATA` for this sensor. If its last average was an alert, the alert stays on the screen, because overheating may be what stopped the sensor.
+
 **Why not a push (SSE).** Spark writes every 10 seconds, so reading every 5 seconds adds at most 5 seconds to the alert. A push would be faster, but it needs an extra server and a web page to maintain. It would be useful with many users or an alert expected within one second.
 
 **Rebuilding the averages.** We set the collection aside, delete the checkpoint and start Spark again. It reads the topic from the beginning. In our test, the 32 averages were identical to the originals, twice in a row. This only works for the readings that Kafka still has, so the last 7 days. The commands are in the [README](../README.md#rebuild-the-averages-from-kafka).
