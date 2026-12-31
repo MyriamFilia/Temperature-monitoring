@@ -182,7 +182,69 @@ We killed Spark during a batch. The checkpoint contained the start of batch 8 bu
 
 ## 8. Run and test
 
-_To be completed: start from the README, test scenarios, reconciliation, what we monitor._
+### Running the system
+
+The application runs using Docker Compose. The startup instructions
+are available in the [README](../README.md).
+
+The simulator generates temperature readings for three sensors
+(srv-01, srv-02 and srv-03), with one reading per second per sensor.
+
+Each reading contains a sensor identifier, a UTC timestamp and a
+temperature in degrees Celsius. Messages are published to the
+Kafka topic `temperature-readings` in JSON format.
+
+### Test scenarios
+
+The simulator supports two configurable scenarios through the
+`SCENARIO` environment variable.
+
+| Scenario | Expected behaviour |
+| --- | --- |
+| Normal | All sensors generate temperatures between 22 and 26 °C. No alert is expected. |
+| Overheating | srv-01 generates temperatures between 34 and 36 °C. Only srv-01 should trigger an alert. |
+| Recovery | Switching back to normal mode should clear the alert once the average falls below the threshold. |
+
+### Test results
+
+The normal and overheating scenarios were tested using the
+complete pipeline from the simulator to MongoDB.
+
+| Sensor | Normal average (°C) | Overheating average (°C) | Alert during overheating |
+| --- | ---: | ---: | --- |
+| srv-01 | 24.145 | 34.995 | true |
+| srv-02 | 24.123 | 24.403 | false |
+| srv-03 | 24.047 | 24.088 | false |
+
+After switching back to normal mode, all three sensors returned
+to normal temperatures and their alert flags became false.
+
+### Data reconciliation
+
+Each sensor produces one reading per second. During a complete
+minute, the expected number of readings is:
+
+- 60 readings per sensor.
+- 180 readings across the three sensors.
+- 3 aggregated documents in MongoDB.
+
+During the observed complete test windows, MongoDB recorded
+60 readings per sensor, matching the expected count.
+No readings were ignored in the observed Spark batches.
+
+### Monitoring
+
+The following indicators are monitored to verify the pipeline:
+
+- Kafka message delivery confirmations.
+- Number of input readings processed by Spark.
+- Number of ignored readings and readings dropped by the watermark.
+- Spark micro-batch processing duration.
+- Reading count and average temperature per sensor.
+- Alert status when the average exceeds 30 °C.
+
+The system should display an alert within 90 seconds of a
+sustained temperature increase above the threshold.
 
 ## 9. Privacy
 
