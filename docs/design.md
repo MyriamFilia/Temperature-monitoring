@@ -10,9 +10,9 @@ Filia DA SILVA GRIMAUD, Sandrine ANGAYE, Fatoumata SOW
 
 **Which decision.** When the one-minute average of a sensor goes above 30 °C, the team checks the air conditioning before the servers overheat. The dashboard shows which sensor is hot, since when, and whether the temperature is back to normal.
 
-**Which data.** Three simulated sensors, `srv-01` to `srv-03`, each send one reading per second. We use an average and not a single reading, so that one wrong value does not raise an alert.
-
 **Which data.** Three simulated sensors, `srv-01` to `srv-03`, each send one reading per second. We use an average and not a single reading, so that one wrong value has little effect on a complete minute. In the first seconds of a minute, the average is provisional and more sensitive to a wrong value.
+
+**How success is measured.** By the alert delay: the time between the start of a lasting rise above 30 °C and the alert on the screen. Our target is under 90 seconds. The worst case is one full minute to fill the window, then about 10 seconds for the next Spark batch and 5 seconds for the dashboard refresh.
 
 ## 2. Architecture
 
