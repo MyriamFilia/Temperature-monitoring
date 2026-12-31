@@ -7,6 +7,7 @@ import streamlit as st
 from pymongo import MongoClient
 
 HISTORY = timedelta(minutes=15)
+MAX_AGE_S = 30
 THRESHOLD_C = 30  # only for the text: Spark decides the alert
 SENSOR_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05"]
 
@@ -57,7 +58,7 @@ def show_history(averages):
 
     lines = alt.Chart(data).mark_line(point=True).encode(
         x=alt.X("window_start:T", title="Time (UTC)",
-                scale=alt.Scale(type="utc"), axis=alt.Axis(format="%H:%M")),
+                 scale=alt.Scale(type="utc"),axis=alt.Axis(format="%H:%M", tickMinStep=60_000)),
         y=alt.Y("avg_temperature_c:Q", title="Average (°C)",
                 scale=alt.Scale(zero=False)),
         color=alt.Color("sensor_id:N", title="Sensor",
@@ -96,6 +97,21 @@ def show_alerts(averages):
         return
     st.dataframe(alerts, hide_index=True, width="stretch")
 
+def show_freshness():
+    last = get_collection().find_one(sort=[("updated_at", -1)])
+    if last is None:
+        st.info("Waiting for the first average.")
+        return
+    age = datetime.now(timezone.utc) - last["updated_at"]
+    seconds = int(age.total_seconds())
+    if seconds > MAX_AGE_S:
+        st.warning(
+            f"OLD DATA: last update {timedelta(seconds=seconds)} ago (h:mm:ss). "
+            "Check that Spark and the sensors are running."
+        )
+    else:
+        st.caption(f"Data updated {seconds} s ago")
+
 
 
 
@@ -107,6 +123,7 @@ st.title("Server room temperature")
 def show_dashboard():
     averages = load_averages()
     st.caption(f"Last refresh: {datetime.now(timezone.utc):%H:%M:%S} UTC")
+    show_freshness()
     if not averages:
         st.info("No average in the last 15 minutes.")
         return
