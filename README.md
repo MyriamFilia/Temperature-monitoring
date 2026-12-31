@@ -4,7 +4,7 @@ Real-time server room temperature monitoring with Kafka, Spark, MongoDB and Stre
 
 An alert is raised when the one-minute average of a sensor goes above 30 °C.
 
-> Work in progress: Kafka, MongoDB and the Spark job are ready. The sensor simulator and the dashboard are coming next.
+> Work in progress: everything is ready except the sensor simulator, which is coming next.
 
 ## Run it
 
@@ -14,13 +14,24 @@ You need Docker Desktop, started. From this folder:
 docker compose up -d --build
 ```
 
-The first start downloads the images and builds the Spark one. It needs a network connection and several minutes. Then check the services:
+The first start downloads the images and builds the Spark and dashboard ones. It needs a network connection and several minutes. Then check the services:
 
 ```
 docker compose ps -a
 ```
 
-`kafka` and `mongo` must be `healthy`, and `spark` must be `Up`. `kafka-init` must be `Exited (0)`: it creates the topic, then stops.
+`kafka` and `mongo` must be `healthy`, and `spark` and `dashboard` must be `Up`. `kafka-init` must be `Exited (0)`: it creates the topic, then stops.
+
+## Open the dashboard
+
+Go to <http://localhost:8501>. The page refreshes every 5 seconds and shows:
+
+- the latest average of each sensor, with a red banner above 30 °C;
+- the averages of the last 15 minutes and the 30 °C limit;
+- the list of alerts;
+- the age of the data, with an `OLD DATA` warning after 30 seconds without an update.
+
+The average of the current minute is provisional: it changes until the minute is complete.
 
 ## Look at the data
 
