@@ -29,7 +29,7 @@ Go to <http://localhost:8501>. The page refreshes every 5 seconds and shows:
 - the latest average of each sensor, with a red banner above 30 °C;
 - the averages of the last 15 minutes and the 30 °C limit;
 - the list of alerts;
-- the age of the data, with an `OLD DATA` warning after 30 seconds without an update.
+- the age of the data, with an `OLD DATA` warning after 30 seconds without an update, and a `NO DATA` warning if only some sensors stopped.
 
 The average of the current minute is provisional: it changes until the minute is complete.
 
@@ -55,13 +55,21 @@ Show the latest averages in MongoDB:
 docker compose exec mongo mongosh --quiet monitoring --eval "db.window_averages.find().sort({window_start: -1}).limit(5)"
 ```
 
-## Test the calculation
+## Run the tests
 
 This checks the averages, the duplicates, the 30 °C threshold and the invalid readings on known values:
 
 ```
 docker compose run --rm --no-deps spark /opt/spark/bin/spark-submit test_averages.py
 ```
+
+This checks the messages of the dashboard (alert, silent sensor, old data):
+
+```
+docker compose run --rm --no-deps dashboard python test_app.py
+```
+
+GitHub runs both tests on every pull request. It also starts the whole pipeline, sends a reading at 35 °C and checks that the alert is in MongoDB.
 
 ## Rebuild the averages from Kafka
 

@@ -9,6 +9,7 @@ from pymongo.errors import PyMongoError
 
 HISTORY = timedelta(minutes=15)
 MAX_AGE_S = 30
+SENSORS = ["srv-01", "srv-02", "srv-03"]  # sensors that must always send data
 THRESHOLD_C = 30  # only for the text: Spark decides the alert
 SENSOR_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05"]
 
@@ -31,8 +32,14 @@ def latest_by_sensor(averages):
         latest.setdefault(average["sensor_id"], average)
     return [latest[sensor_id] for sensor_id in sorted(latest)]
 
+def is_silent(average):
+    age = datetime.now(timezone.utc) - average["updated_at"]
+    return age > timedelta(seconds=MAX_AGE_S)
+
 def show_current_state(averages):
     latest = latest_by_sensor(averages)
+    live = [average["sensor_id"] for average in latest if not is_silent(average)]
+    silent = [sensor_id for sensor_id in SENSORS if sensor_id not in live]
     alerts = [average for average in latest if average["alert"]]
     for average in alerts:
         st.error(
@@ -40,14 +47,24 @@ def show_current_state(averages):
             f"{average['avg_temperature_c']:.1f} °C, above {THRESHOLD_C} °C. "
             "Check the air conditioning."
         )
-    if not alerts:
+    if silent and live:  # if every sensor is silent, "OLD DATA" already says it
+        st.warning(
+            f"NO DATA from {', '.join(silent)} for more than {MAX_AGE_S} s. "
+            "Check the sensor."
+        )
+    if not alerts and not silent:
         st.success(f"No alert: all sensors are at {THRESHOLD_C} °C or below.")
 
     minute_ago = datetime.now(timezone.utc) - timedelta(minutes=1)
     for column, average in zip(st.columns(len(latest)), latest):
         with column.container(border=True):
             st.metric(average["sensor_id"], f"{average['avg_temperature_c']:.1f} °C")
-            st.markdown(":red[**ALERT**]" if average["alert"] else ":green[Normal]")
+            if average["alert"]:
+                st.markdown(":red[**ALERT**]")
+            elif is_silent(average):
+                st.markdown(":orange[**No data**]")
+            else:
+                st.markdown(":green[Normal]")
             provisional = average["window_start"] > minute_ago
             st.caption(
                 f"Minute {average['window_start']:%H:%M} UTC, "

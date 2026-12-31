@@ -22,6 +22,9 @@ jobs:
       - name: Test the calculation
         run: docker compose run --rm --no-deps spark /opt/spark/bin/spark-submit test_averages.py
 
+      - name: Test the dashboard messages
+        run: docker compose run --rm --no-deps dashboard python test_app.py
+
       - name: Start everything
         run: docker compose up -d
 
