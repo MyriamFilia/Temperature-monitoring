@@ -5,6 +5,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 from pymongo import MongoClient
+from pymongo.errors import PyMongoError
 
 HISTORY = timedelta(minutes=15)
 MAX_AGE_S = 30
@@ -13,7 +14,9 @@ SENSOR_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05"]
 
 @st.cache_resource
 def get_collection():
-    client = MongoClient(os.environ["MONGO_URI"], tz_aware=True)
+    client = MongoClient(
+        os.environ["MONGO_URI"], tz_aware=True, serverSelectionTimeoutMS=3000
+    )
     return client.monitoring.window_averages
 
 
@@ -121,9 +124,13 @@ st.title("Server room temperature")
 
 @st.fragment(run_every="5s")
 def show_dashboard():
-    averages = load_averages()
     st.caption(f"Last refresh: {datetime.now(timezone.utc):%H:%M:%S} UTC")
-    show_freshness()
+    try:
+        averages = load_averages()
+        show_freshness()
+    except PyMongoError:
+        st.error("Cannot read MongoDB. The temperatures are unknown.")
+        return
     if not averages:
         st.info("No average in the last 15 minutes.")
         return
