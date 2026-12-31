@@ -1,12 +1,14 @@
 """Dashboard: reads the one-minute averages from MongoDB."""
 import os
 from datetime import datetime, timedelta, timezone
-
+import altair as alt
+import pandas as pd
 import streamlit as st
 from pymongo import MongoClient
 
 HISTORY = timedelta(minutes=15)
 THRESHOLD_C = 30  # only for the text: Spark decides the alert
+SENSOR_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05"]
 
 @st.cache_resource
 def get_collection():
@@ -49,6 +51,34 @@ def show_current_state(averages):
                 + (" (provisional)" if provisional else "")
             )
 
+def show_history(averages):
+    data = pd.DataFrame(averages)
+    data["minute"] = data["window_start"].dt.strftime("%H:%M UTC")
+
+    lines = alt.Chart(data).mark_line(point=True).encode(
+        x=alt.X("window_start:T", title="Time (UTC)",
+                scale=alt.Scale(type="utc"), axis=alt.Axis(format="%H:%M")),
+        y=alt.Y("avg_temperature_c:Q", title="Average (°C)",
+                scale=alt.Scale(zero=False)),
+        color=alt.Color("sensor_id:N", title="Sensor",
+                        scale=alt.Scale(range=SENSOR_COLORS)),
+        tooltip=[
+            alt.Tooltip("sensor_id:N", title="Sensor"),
+            alt.Tooltip("minute:N", title="Minute"),
+            alt.Tooltip("avg_temperature_c:Q", title="Average (°C)", format=".1f"),
+            alt.Tooltip("reading_count:Q", title="Readings"),
+        ],
+    )
+
+    limit = alt.Chart(pd.DataFrame({"limit": [THRESHOLD_C]}))
+    rule = limit.mark_rule(color="#eb6263", strokeDash=[6, 4]).encode(y="limit:Q")
+    label = limit.mark_text(
+        text=f"Alert above {THRESHOLD_C} °C", color="#eb6263",
+        align="left", dx=5, dy=-8,
+    ).encode(y="limit:Q", x=alt.value(0))
+
+    st.altair_chart(lines + rule + label, width="stretch")
+
 
 st.set_page_config(page_title="Server room temperature", layout="wide")
 st.title("Server room temperature")
@@ -63,6 +93,8 @@ def show_dashboard():
         return
     st.subheader("Current state")
     show_current_state(averages)
+    st.subheader("Last 15 minutes")
+    show_history(averages)
 
 
 show_dashboard()
