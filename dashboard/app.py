@@ -78,6 +78,25 @@ def show_history(averages):
     ).encode(y="limit:Q", x=alt.value(0))
 
     st.altair_chart(lines + rule + label, width="stretch")
+    
+    
+def show_alerts(averages):
+    alerts = [
+        {
+            "Sensor": average["sensor_id"],
+            "Minute (UTC)": f"{average['window_start']:%H:%M}",
+            "Average (°C)": round(average["avg_temperature_c"], 2),
+            "Readings": average["reading_count"],
+        }
+        for average in averages
+        if average["alert"]
+    ]
+    if not alerts:
+        st.write("No alert in the last 15 minutes.")
+        return
+    st.dataframe(alerts, hide_index=True, width="stretch")
+
+
 
 
 st.set_page_config(page_title="Server room temperature", layout="wide")
@@ -95,6 +114,8 @@ def show_dashboard():
     show_current_state(averages)
     st.subheader("Last 15 minutes")
     show_history(averages)
+    st.subheader("Alerts")
+    show_alerts(averages)
 
 
 show_dashboard()
