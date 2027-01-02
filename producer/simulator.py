@@ -16,7 +16,7 @@ topic = "temperature-readings"
 
 # Liste des trois capteurs
 sensors = ["srv-01", "srv-02", "srv-03"]
-
+scenario = os.getenv("SCENARIO", "normal")
 # Vérification de la livraison des messages
 def delivery_report(err, msg):
     if err is not None:
@@ -33,8 +33,10 @@ while True:
     ).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     for sensor_id in sensors:
-
-        temperature_c = round(random.uniform(22, 26), 1)
+        if scenario == "hot" and sensor_id == "srv-01":
+            temperature_c = round(random.uniform(34, 36), 1)
+        else:
+            temperature_c = round(random.uniform(22, 26), 1)
 
         message = {
             "sensor_id": sensor_id,
